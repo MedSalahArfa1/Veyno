@@ -1,0 +1,9 @@
+# Shell scripts and container files run inside Linux: keep LF line endings even on a Windows checkout,
+# otherwise they fail with "/bin/sh^M: bad interpreter".
+* text=auto
+*.sh text eol=lf
+Dockerfile text eol=lf
+*.conf text eol=lf
+Vagrantfile text eol=lf
+*.yml text eol=lf
+.env.example text eol=lf
