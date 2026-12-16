@@ -1,0 +1,34 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-ground font-sans text-ink antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-display;
+    text-wrap: balance;
+  }
+  :focus-visible {
+    outline: 2px solid #a11d26;
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .page-title {
+    @apply font-display text-3xl font-extrabold tracking-tight sm:text-[34px];
+  }
+  .card {
+    @apply rounded-[18px] border border-line bg-white;
+  }
+  .input-base {
+    @apply h-12 w-full rounded-[10px] border border-line-strong bg-white px-3.5 text-[15px] text-ink placeholder:text-ink-subtle/70 disabled:cursor-not-allowed disabled:bg-ground;
+  }
+}
