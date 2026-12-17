@@ -53,6 +53,7 @@ services:
     networks: [web, data]
 
   worker:
+    build: ./backend
     image: veyno/backend:latest
     restart: unless-stopped
     command: celery -A app.workers.celery_app worker --loglevel=INFO --concurrency=2
@@ -63,6 +64,7 @@ services:
     healthcheck: { disable: true }
 
   beat:
+    build: ./backend
     image: veyno/backend:latest
     restart: unless-stopped
     command: celery -A app.workers.celery_app beat --loglevel=INFO --schedule=/tmp/celerybeat-schedule

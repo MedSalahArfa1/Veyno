@@ -15,11 +15,15 @@ health checks.
 
 ```
 veyno/
-├── backend/              FastAPI app, Alembic migrations, pytest suite
-├── frontend/             React app, vitest suite
+├── backend/                FastAPI app, Alembic migrations, Dockerfile, pytest suite
+├── frontend/               React app, multi-stage Dockerfile, vitest suite
+├── proxy/                  Nginx reverse proxy configuration (single entry point)
+├── infra/                  Linux VM provisioning script (Docker, Compose, UFW)
+├── Vagrantfile             Ubuntu 24.04 VirtualBox VM definition (192.168.56.10)
+├── docker-compose.yml      Full containerized stack (Phase 2)
 ├── docker-compose.dev.yml  PostgreSQL + Redis only, for local development (Phase 1)
-├── PHASE2_PROMPT.md      Prompt for Claude Code to build Phase 2
-└── docs/                 Requirements, architecture, API, decisions
+├── .env.example            Environment template for the Phase 2 stack
+└── docs/                   Requirements, architecture, API, decisions, progress
 ```
 
 ---
@@ -123,6 +127,77 @@ Use two browser windows (one normal, one private) so two users are signed in at 
 7. **Health check:** sign in as `donor2@demo.tn` (pending health check) and open any compatible request: the button
    is disabled with the reason. As admin, approve donor2 in **Health checks**: donor2 is notified and can now respond.
 8. Show `pytest` passing (65 tests) and `npm test`.
+
+---
+
+## Phase 2: containerized deployment on a Linux VM
+
+The full stack (Nginx reverse proxy, React frontend, FastAPI backend, Celery worker & beat, PostgreSQL 15, and Redis 7) runs via [docker-compose.yml](docker-compose.yml) on a provisioned Ubuntu 24.04 VM.
+
+### Prerequisites
+
+- Oracle VirtualBox and Vagrant (`winget install Hashicorp.Vagrant` on Windows)
+- *(Optional, to store the VM and boxes on `D:` instead of `C:` before running `vagrant up`)*:
+  ```powershell
+  & "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe" setproperty machinefolder "D:\VirtualBox VMs"
+  [Environment]::SetEnvironmentVariable("VAGRANT_HOME", "D:\.vagrant.d", "User")
+  ```
+
+### 1. Provision and start the VM
+
+From the repository root on your host machine:
+
+```powershell
+vagrant up
+vagrant ssh
+```
+
+`Vagrantfile` creates an Ubuntu 24.04 VM (`2` vCPU, `4 GB` RAM, static IP `192.168.56.10`, fallback port forward `localhost:8080 -> 80`), mounts the repository at `/opt/veyno`, and runs `infra/provision.sh` (installs Docker Engine + Compose v2, configures 2 GB swap, and enables UFW allowing only ports `22` and `80`).
+
+*(Manual Ubuntu VM alternative: clone the repo to `/opt/veyno`, run `sudo bash infra/provision.sh`, then `newgrp docker`.)*
+
+### 2. Configure environment variables (inside the VM)
+
+```bash
+cd /opt/veyno
+cp .env.example .env
+openssl rand -hex 32   # copy into SECRET_KEY
+nano .env              # set POSTGRES_PASSWORD and SECRET_KEY
+```
+
+### 3. Start the full stack (inside the VM)
+
+```bash
+docker compose up -d
+docker compose ps
+```
+
+`backend` automatically runs `alembic upgrade head` on startup before serving traffic. Once healthy, optionally seed the demo accounts (or create a hospital admin):
+
+```bash
+docker compose exec backend python -m app.scripts.seed
+```
+
+### 4. Access and verify
+
+- Application (via Nginx reverse proxy): <http://192.168.56.10> (or <http://localhost:8080>)
+- Health check: <http://192.168.56.10/api/health> → `{"status":"ok","database":"ok","redis":"ok"}`
+- API docs: <http://192.168.56.10/docs>
+- Verify persistence across restarts inside the VM:
+  ```bash
+  docker compose down
+  docker compose up -d
+  ```
+  All created requests, responses, and seeded accounts persist in the `pgdata` and `redisdata` named volumes.
+
+### Useful VM commands (host PowerShell)
+
+```powershell
+vagrant halt       # stop VM cleanly
+vagrant up         # start VM again
+vagrant provision  # re-run infra/provision.sh
+vagrant destroy -f # delete the VM
+```
 
 ---
 

@@ -27,6 +27,39 @@ flowchart LR
   this role, so the frontend code does not change.
 - Only PostgreSQL and Redis run in Docker during development; the API, Celery and Vite run directly on the machine.
 
+## Components (Phase 2, containerized VM)
+
+```mermaid
+flowchart LR
+    browser["Host Browser<br/>http://192.168.56.10"]
+    subgraph vm["Ubuntu 24.04 VM (192.168.56.10) · UFW: 22, 80"]
+        subgraph web["Docker network: web"]
+            proxy["Nginx reverse proxy :80<br/>(single entry point)"]
+            frontend["React SPA<br/>(nginx:1.27-alpine)"]
+            api["FastAPI (uvicorn x2)<br/>:8000"]
+        end
+        subgraph data["Docker network: data (internal: true)"]
+            worker["Celery worker"]
+            beat["Celery beat"]
+            db[("PostgreSQL 15<br/>volume: pgdata")]
+            redis[("Redis 7 AOF<br/>volume: redisdata")]
+        end
+    end
+    browser -- ":80" --> proxy
+    proxy -- "/" --> frontend
+    proxy -- "/api, /ws, /docs" --> api
+    api --> db
+    api -- "pub/sub" --> redis
+    beat --> redis
+    redis --> worker
+    worker --> db
+    worker -- "publish" --> redis
+```
+
+- Only the Nginx `proxy` publishes port `80` on the VM; `frontend`, `backend`, `db`, `redis`, `worker`, and `beat` are never exposed directly to the host.
+- The `data` network is marked `internal: true`, isolating PostgreSQL, Redis, and Celery workers from external access.
+- PostgreSQL (`pgdata`) and Redis (`redisdata`, AOF enabled) use named Docker volumes so data persists across container restarts and rebuilds.
+
 ## Data model
 
 ```mermaid
